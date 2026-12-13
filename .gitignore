@@ -1,0 +1,18 @@
+# Local build output and macOS metadata
+/build/
+.DS_Store
+*.xcuserstate
+xcuserdata/
+
+# Local reports, configuration and signing material
+/Audit/
+/STAGEBOARD*.md
+/original-logo-state.txt
+.env
+.env.*
+*.p12
+*.p8
+*.mobileprovision
+*.provisionprofile
+*.key
+*.lidlight-backup
