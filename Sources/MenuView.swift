@@ -6,6 +6,7 @@ struct MenuView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
     @State private var showingDetails = false
+    @State private var detectionFailed = false
     private let heightLimit: CGFloat
     private let reduceMotionOverride: Bool?
 
@@ -76,10 +77,20 @@ struct MenuView: View {
 
     private var unavailable: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("No lit logo found").font(.headline)
+            Text("No lit logo found").font(.headline).accessibilityAddTraits(.isHeader)
             Text("Lidlight needs a MacBook Pro with a PROLED XDR display and an illuminated Apple logo.")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            Button("Retry Logo Detection") {
+                c.retryLight()
+                detectionFailed = !c.available
+                AccessibilityNotification.Announcement(c.available ? c.menuStatus.spokenTitle : "No lit logo found.").post()
+            }
+            .disabled(c.quitting)
+            if detectionFailed {
+                Text("Still unavailable. Open the lid and try again after the display wakes.")
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+            }
             footer
         }
     }
@@ -96,7 +107,8 @@ struct MenuView: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 ValueSlider(title: c.mode == .steady ? "Brightness" : "Brightness limit",
-                            value: $c.brightness, reading: c.brightnessValue, low: "sun.min", high: "sun.max")
+                            value: $c.brightness, reading: c.brightnessValue, low: "sun.min", high: "sun.max",
+                            spokenReading: c.brightnessAccessibilityValue)
                 switch c.mode {
                 case .steady, .battery:
                     EmptyView()
@@ -201,6 +213,7 @@ private struct ValueSlider: View {
     let reading: String
     let low: String
     let high: String
+    var spokenReading: String? = nil
 
     var body: some View {
         VStack(spacing: 6) {
@@ -214,7 +227,7 @@ private struct ValueSlider: View {
             HStack(spacing: 7) {
                 Image(systemName: low).frame(width: 18).foregroundStyle(.secondary).accessibilityHidden(true)
                 Slider(value: $value, in: 0...1)
-                    .accessibilityLabel(title).accessibilityValue(reading)
+                    .accessibilityLabel(title).accessibilityValue(spokenReading ?? reading)
                 Image(systemName: high).frame(width: 18).foregroundStyle(.secondary).accessibilityHidden(true)
             }
         }
@@ -325,7 +338,7 @@ private struct Recovery: View {
                 if checkAccess {
                     Button("Open Settings…", action: SystemPane.audio).buttonStyle(.borderedProminent)
                 }
-                Button(quitting ? "Retry Quit" : audio ? "Retry Audio" : "Retry", action: retry)
+                Button(quitting ? "Retry Quit" : audio ? "Retry Audio" : "Retry Logo Control", action: retry)
                 if audio || quitting {
                     Spacer(minLength: 0)
                     Button {

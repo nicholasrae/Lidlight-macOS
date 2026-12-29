@@ -9,7 +9,7 @@ Turn the illuminated logo on your MacBook Pro into a status light. See when a co
   <img src="docs/images/settings.png" width="440" alt="Lidlight settings for connecting agents, enabling notifications and choosing the logo pattern">
 </p>
 
-*Previews use simulated activity.*
+[Watch the 30-second demo](https://github.com/nicholasrae/Lidlight-macOS/releases/tag/v1.4.2#demo) · The video and screenshots show simulated activity.
 
 ## Compatibility
 
@@ -20,19 +20,24 @@ You need an Apple silicon MacBook Pro with a [PROLED XDR display and an illumina
 
 ## Build and run
 
-This is a source release. Use a recent Xcode toolchain with Swift 6, a macOS SDK with Core Audio taps and an Apple silicon Mac. The deployment target is macOS 14.4. Hardware support is more limited than that version number suggests.
+**Lidlight 1.4.2 is a source release.** You’ll need an Apple silicon Mac and a recent Xcode toolchain with Swift 6 and an SDK with Core Audio taps. The deployment target is macOS 14.4. Only the hardware listed above supports the light.
+
+For a first install, quit other logo utilities. Open Terminal in a folder where you want to keep Lidlight and run this block. It builds the released version and opens it only if the build succeeds.
 
 ```sh
-git clone https://github.com/nicholasrae/Lidlight-macOS.git
-cd Lidlight-macOS
-./test.sh
-./build.sh
-open build/Lidlight.app
+git clone --branch v1.4.2 --depth 1 https://github.com/nicholasrae/Lidlight-macOS.git &&
+  cd Lidlight-macOS &&
+  ./build.sh &&
+  open build/Lidlight.app
 ```
 
-The build script signs the app locally. It does not require a paid developer account. Keep the app in a stable location if you enable Open at Login. Rebuilding may prompt macOS to request audio approval again.
+Already downloaded the [source ZIP](https://github.com/nicholasrae/Lidlight-macOS/archive/refs/tags/v1.4.2.zip)? Unzip it, open Terminal in the extracted folder and run `./build.sh && open build/Lidlight.app`. To check the code with simulated hardware, run `./test.sh`.
+
+The build script signs the app locally without a paid developer account. Quit the running app before upgrading. Keep the app in a stable location if you enable Open at Login. Rebuilding may prompt macOS to request audio approval again.
 
 Click the sun in the menu bar. Choose **Settings…** or press **⌘,** with the menu open. The default global shortcut **⌃⌘B** turns the logo on or off. Change or disable it in [General](docs/images/general.png).
+
+If a compatible Mac shows **No lit logo found**, open the lid and choose **Retry Logo Detection**. [Read about detection and recovery](docs/GUIDE.md#brightness-and-recovery).
 
 ## Five lighting modes
 

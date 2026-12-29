@@ -10,6 +10,7 @@ struct LogoTests {
 
     final class Device: LogoDevice {
         var isAvailable = true
+        var stateReadable = true
         var table: Table? = original
         var mode: NSNumber? = 2
         var state: [String: Any] = ["AppliedNits": "27.0", "MinNitsRestriction": 12.5, "MaxNitsRestriction": 180]
@@ -19,7 +20,7 @@ struct LogoTests {
         var writes = 0
         func copyProperty(_ key: String) -> Any? {
             switch key {
-            case "LEPWMState": return state
+            case "LEPWMState": return stateReadable ? state : nil
             case "LEPWMBrightnessNitsMapping": return table
             case "LEBacklightMode": return mode
             default: fatalError("Unexpected property")
@@ -164,6 +165,28 @@ struct LogoTests {
             precondition(dev.table == original && restored == original)
         }
         print("PASS second instance refused, interrupted override recovered with damaged baseline")
+
+        try fixture { dev, dir in
+            // A crash left the flat table in place and its recovery marker on disk.
+            dev.table = flat
+            try xml(original).write(to: marker(dir))
+            let light = LogoLight(device: dev, directory: dir)
+            dev.stateReadable = false
+            precondition(!light.isAvailable)
+            expectError { try light.prepare() }
+            let pending = try readTable(marker(dir))
+            precondition(dev.writes == 0 && pending == original)
+            dev.stateReadable = true
+            precondition(light.isAvailable)
+            try light.prepare()
+            let baseline = try readTable(backup(dir))
+            precondition(dev.table == original && baseline == original)
+            precondition(!FileManager.default.fileExists(atPath: marker(dir).path))
+            try light.setNits(40)
+            try light.restoreAppleBehaviour(turnOn: false)
+            precondition(dev.table == original && !FileManager.default.fileExists(atPath: marker(dir).path))
+        }
+        print("PASS transiently missing LEPWMState preserves pending recovery and restores the original table")
 
         try fixture { dev, dir in
             dev.table = flat

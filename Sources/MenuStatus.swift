@@ -23,6 +23,12 @@ extension Controller {
         return topNits < requestedPeak ? nits(topNits) + " · capped" : nits(topNits)
     }
 
+    // The slider can move while a brightness cap keeps the output constant.
+    var brightnessAccessibilityValue: String {
+        guard hasRoomReading, lightError == nil else { return brightnessValue }
+        return brightness.formatted(.percent.precision(.fractionLength(0))) + ", " + brightnessValue
+    }
+
     var menuStatus: MenuStatus {
         var status = currentStatus
         if status.icon == "sun.max.fill" || status.icon == "sun.max" {

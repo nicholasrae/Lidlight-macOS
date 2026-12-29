@@ -63,6 +63,10 @@ When an existing file is edited, Lidlight refreshes a sibling backup with the su
 
 ## Brightness and recovery
 
+Until Lidlight detects the logo, it checks at launch and display wake, then tries again two seconds later if the display is awake. Opening the menu also checks for the logo. You can also choose **Retry Logo Detection**. If the logo is still unavailable, check hardware compatibility and make sure the lid is open. Until detection succeeds, Lidlight leaves the light alone and keeps Music capture off.
+
+With a brightness cap, the slider can move while the output stays the same. Its accessibility value includes the slider percentage and the effective limit when a reading is available.
+
 Lidlight reads the room limits from `LEPWMState` and switches the logo with `LEBacklightMode`. It pins the brightness with a flat `LEPWMBrightnessNitsMapping` and resends the built-in panel’s unchanged brightness. These daemon settings persist after a crash.
 
 Before overriding the table, Lidlight validates the live mapping and reads its backup back from disk. Files are in `~/Library/Application Support/Lidlight/`.
@@ -71,7 +75,9 @@ Before overriding the table, Lidlight validates the live mapping and reads its b
 - `active-override.plist` holds a separate recovery copy while the app controls the logo. Normal quit, SIGTERM, SIGINT and SIGHUP attempt verified restoration. A different valid system mapping takes precedence over an older saved table.
 - `control.lock` helps prevent two instances of this project from controlling the logo together. Other utilities can still conflict. The file can remain after quit.
 
-After a crash, reopen this build and quit it to restore normal behavior. If a change fails, the menu shows the error and lets you retry. Leave recovery files in place. When the app cannot establish a valid original it stops changing brightness. If the built-in panel is unavailable, open the lid before retrying. When quitting with the logo off, choose **Keep It Off** or **Turn It Back On**.
+After a crash, reopen this build. Once it detects the logo, resolve any recovery warning and quit to restore normal behavior. If a change fails, the menu shows the error and lets you retry. Leave recovery files in place. When the app cannot establish a valid original it stops changing brightness.
+
+When quitting with the logo off, choose **Keep It Off** (Return) or **Turn It Back On** (⌘T). Choose **Cancel** or press **Escape** to keep using Lidlight. If restoration fails during quit, **Escape** selects **Stay Open** so you can retry.
 
 ## Uninstall
 

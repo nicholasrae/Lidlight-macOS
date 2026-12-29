@@ -158,6 +158,7 @@ private struct GeneralSettings: View {
                 SettingRow(error) {
                     if !shortcut.available && shortcut.selection != .off {
                         Button("Retry") { shortcut.select(shortcut.selection) }
+                            .accessibilityLabel("Retry logo shortcut")
                     }
                 }
             }
@@ -220,7 +221,7 @@ private struct LightingSettings: View {
             SettingRow("Logo brightness", hint: c.brightnessValue) {
                 Slider(value: $c.brightness, in: 0...1)
                     .frame(width: 207)
-                    .accessibilityLabel("Logo brightness").accessibilityValue(c.brightnessValue)
+                    .accessibilityLabel("Logo brightness").accessibilityValue(c.brightnessAccessibilityValue)
             }
             Divider()
             SettingRow("Limit peak brightness", hint: "Sets a ceiling for all five modes.") {

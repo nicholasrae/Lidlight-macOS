@@ -16,7 +16,11 @@ private final class Light: LightDriver {
     var switches = 0
     var restores = 0
     var reads = 0
-    func prepare() throws { if !canPrepare { throw CocoaError(.fileReadCorruptFile) } }
+    var preparations = 0
+    func prepare() throws {
+        preparations += 1
+        if !canPrepare { throw CocoaError(.fileReadCorruptFile) }
+    }
     func readOn() throws -> Bool { isOn }
     func state() -> LogoLight.State? {
         reads += 1
@@ -98,6 +102,7 @@ private final class Rig {
 @main @MainActor
 struct ControllerTests {
     static func main() throws {
+        verifyLogoDetection()
         do {
             let r = Rig()
             defer { r.cleanup() }
@@ -279,6 +284,73 @@ struct ControllerTests {
         if CommandLine.arguments.count == 2 { try render(in: URL(fileURLWithPath: CommandLine.arguments[1])) }
     }
 
+    private static func verifyLogoDetection() {
+        enum Trigger: CaseIterable { case menu, wake, retry, delayed }
+        for trigger in Trigger.allCases {
+            let r = Rig()
+            defer { r.cleanup() }
+            r.light.isAvailable = false
+            let c = r.launch(.steady)
+            precondition(!c.available && !c.prepared && !c.hotKeyAvailable)
+            guard let pending = c.detectionRetry else { fatalError("Missing startup recheck") }
+            if trigger == .wake { c.systemChanged(displayAsleep: true) }
+            r.light.isAvailable = true
+            switch trigger {
+            case .menu: c.menuOpened()
+            case .wake: c.systemChanged(displayAsleep: false)
+            case .retry: c.retryLight()
+            case .delayed: pending.fire()
+            }
+            precondition(!pending.isValid && c.detectionRetry == nil)
+            precondition(c.available && c.prepared && c.hotKeyAvailable && c.lightError == nil)
+            precondition(c.enabled && c.targetNits == 40 && r.light.attempts == 1)
+            c.launch(observeSystem: false)
+            c.menuOpened()
+            c.menuOpened()
+            precondition(r.light.preparations == 1 && r.light.attempts == 1)
+            precondition(c.handBack(keepOff: false) && r.light.restores == 1)
+        }
+        print("PASS one-shot timer, menu, wake and manual detection recover startup, prepare once and restore on quit")
+        do {
+            let r = Rig()
+            defer { r.cleanup() }
+            r.light.isAvailable = false
+            let c = r.launch(.music)
+            c.detectionRetry?.fire()
+            precondition(c.detectionRetry == nil)
+            c.menuOpened()
+            c.retryLight()
+            c.systemChanged(displayAsleep: true)
+            c.systemChanged(displayAsleep: false)
+            precondition(!c.available && !c.prepared && !c.hotKeyAvailable && c.tickInterval == nil)
+            guard let pending = c.detectionRetry else { fatalError("Missing display wake recheck") }
+            precondition(c.handBack(keepOff: false))
+            r.light.isAvailable = true
+            precondition(!pending.isValid && c.detectionRetry == nil)
+            pending.fire()
+            c.menuOpened()
+            c.systemChanged(displayAsleep: false)
+            precondition(r.light.preparations == 0 && r.light.restores == 0 && r.audio.requests.isEmpty)
+            precondition(r.light.switches == 0 && r.light.attempts == 0)
+        }
+        print("PASS unsupported hardware and late events after quit leave the logo and audio untouched")
+        do {
+            let r = Rig()
+            defer { r.cleanup() }
+            r.light.isAvailable = false
+            let c = r.launch(.music)
+            r.light.isOn = false
+            r.light.isAvailable = true
+            c.menuOpened()
+            precondition(c.prepared && !c.enabled && r.audio.requests.isEmpty && r.light.switches == 0)
+            c.toggle()
+            c.menuOpened()
+            precondition(c.audio == .starting && r.audio.requests.count == 1)
+            precondition(c.handBack(keepOff: false) && r.audio.stops == 1)
+        }
+        print("PASS delayed detection honors logo power and starts Music only once after switching on")
+    }
+
     private static func verifySettings() {
         do {
             let r = Rig()
@@ -322,6 +394,13 @@ struct ControllerTests {
             c.brightness = 1
             c.maximumNits = 25
             precondition(c.topNits == 25 && c.targetNits == 25 && c.brightness == 1)
+            let spoken = c.brightnessAccessibilityValue
+            let displayed = c.brightnessValue
+            c.brightness = 0.9
+            precondition(c.brightnessValue == displayed && c.brightnessAccessibilityValue != spoken)
+            precondition(c.brightnessAccessibilityValue.contains(displayed))
+            c.brightness = 1
+            print("PASS capped brightness announces slider movement and the effective limit")
             c.maximumNits = Int.min
             precondition(c.maximumNits == 1)
             precondition(c.topNits == 10 && c.targetNits == 10)
@@ -510,6 +589,11 @@ struct ControllerTests {
 
     private static func render(in folder: URL) throws {
         _ = NSApplication.shared
+        let prompt = Controller.logoOffAlert()
+        precondition(prompt.buttons.map(\.title) == ["Keep It Off", "Turn It Back On", "Cancel"])
+        precondition(prompt.buttons.map(\.keyEquivalent) == ["\r", "t", "\u{1b}"])
+        precondition(prompt.buttons[1].keyEquivalentModifierMask == .command)
+        print("PASS logo-off prompt offers Return, Command-T and Escape")
         var referenceModes: [CGRect]?
         var referenceBrightness: CGRect?
         func prepare(_ view: NSView, dark: Bool) -> NSWindow {

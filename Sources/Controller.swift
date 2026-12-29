@@ -173,7 +173,9 @@ final class Controller: ObservableObject {
     private var nextAgent: TimeInterval = 0
     private var agentStateSince = Date()
     private var timer: Timer?
+    private(set) var detectionRetry: Timer?
     private var live = false
+    private var launched = false
     private var signalSources: [DispatchSourceSignal] = []
     private var stopping = false
     private var handedBack = false
@@ -217,8 +219,9 @@ final class Controller: ObservableObject {
     // MARK: Lifecycle
 
     func launch(observeSystem: Bool = true) {
+        guard !launched, !stopping else { return }
+        launched = true
         live = observeSystem
-        available = light.isAvailable
         if live {
             refreshLogin()
             installSignalHandlers()
@@ -231,7 +234,31 @@ final class Controller: ObservableObject {
             displayAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
         }
         if mode == .agents { refreshConnection() }
-        guard available else { return }
+        detectLightAfterWakeOrLaunch()
+    }
+
+    // CoreBrightness can start answering a little after login or display wake.
+    // Try once more, without polling Macs that have no illuminated logo.
+    private func detectLightAfterWakeOrLaunch() {
+        detectLight()
+        guard !available, !stopping, !displayAsleep else { return }
+        detectionRetry?.invalidate()
+        let retry = Timer(fire: Date(timeIntervalSinceNow: 2), interval: 0, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.detectionRetry = nil
+                if !self.displayAsleep { self.detectLight() }
+            }
+        }
+        detectionRetry = retry
+        if live { RunLoop.main.add(retry, forMode: .common) }
+    }
+
+    private func detectLight() {
+        guard launched, !stopping, !available, light.isAvailable else { return }
+        detectionRetry?.invalidate()
+        detectionRetry = nil
+        available = true
         shortcut.start(live: live, simulatedAvailable: simulatedShortcutAvailable) { [weak self] in self?.toggle() }
         notifications.start(live: live)
         prepareLight()
@@ -259,6 +286,7 @@ final class Controller: ObservableObject {
 
     func retryLight() {
         if stopping { quit(); return }
+        if !available { detectLight(); return }
         if !prepared { prepareLight(); return }
         if let desired = lastToggleRequest { setEnabled(desired); return }
         failedWrites = 0
@@ -272,6 +300,8 @@ final class Controller: ObservableObject {
         guard !handedBack else { return true }
         stopping = true
         keepOffRequested = keepOff
+        detectionRetry?.invalidate()
+        detectionRetry = nil
         timer?.invalidate()
         timer = nil
         stopAudio()
@@ -300,8 +330,8 @@ final class Controller: ObservableObject {
         alert.messageText = "Lidlight couldn’t restore the logo"
         alert.informativeText = (lightError ?? "") + "\nThe recovery copy will be kept. Quitting now may leave the last brightness in place."
         alert.addButton(withTitle: "Retry")
-        alert.addButton(withTitle: "Stay Open")
-        alert.addButton(withTitle: "Quit Anyway")
+        alert.addButton(withTitle: "Stay Open").keyEquivalent = "\u{1b}"
+        alert.addButton(withTitle: "Quit Anyway").hasDestructiveAction = true
         switch alert.runModal() {
         case .alertFirstButtonReturn: return handBack(keepOff: keepOff)
         case .alertThirdButtonReturn: return true
@@ -316,15 +346,26 @@ final class Controller: ObservableObject {
         NSLog("Lidlight: %@", lightError ?? "Restore failed. Recovery copy retained.")
     }
 
+    static func logoOffAlert() -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = "Keep the logo off?"
+        alert.informativeText = "Press Return to leave the logo off, ⌘T to turn it back on, or Escape to keep using Lidlight."
+        alert.addButton(withTitle: "Keep It Off")
+        let turnOn = alert.addButton(withTitle: "Turn It Back On")
+        turnOn.keyEquivalent = "t"
+        turnOn.keyEquivalentModifierMask = .command
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        return alert
+    }
+
     func quit() {
         if prepared && !(lastToggleRequest ?? enabled) && keepOffRequested == nil {
             NSApp.activate(ignoringOtherApps: true)
-            let alert = NSAlert()
-            alert.messageText = "Keep the logo off?"
-            alert.informativeText = "Lidlight can leave the logo switched off after it quits. You can turn it back on by opening Lidlight again."
-            alert.addButton(withTitle: "Keep It Off")
-            alert.addButton(withTitle: "Turn It Back On")
-            keepOffRequested = alert.runModal() == .alertFirstButtonReturn
+            switch Self.logoOffAlert().runModal() {
+            case .alertFirstButtonReturn: keepOffRequested = true
+            case .alertSecondButtonReturn: keepOffRequested = false
+            default: return
+            }
         }
         NSApp.terminate(nil)
     }
@@ -335,6 +376,10 @@ final class Controller: ObservableObject {
         if let displayAsleep { self.displayAsleep = displayAsleep }
         if let screenLocked { self.screenLocked = screenLocked }
         if let lowPower { self.lowPower = lowPower }
+        if displayAsleep == false && !available {
+            detectLightAfterWakeOrLaunch()
+            return
+        }
         reconcile()
     }
 
@@ -686,8 +731,10 @@ final class Controller: ObservableObject {
     }
 
     func menuOpened() {
+        guard !stopping else { return }
+        if live { refreshLogin() }
+        if !available { detectLight(); return }
         guard live else { return }
-        refreshLogin()
         if mode == .agents {
             refreshConnection()
             if active {
