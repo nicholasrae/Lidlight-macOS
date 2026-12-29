@@ -1,6 +1,50 @@
 import SwiftUI
 import AppKit
 
+// Scroll just enough to expose the newly focused control. The same rows are
+// also used in menus that fit without scrolling and have no scroll proxy.
+private struct ControlsScrollKey: EnvironmentKey {
+    static var defaultValue: ScrollViewProxy? { nil }
+}
+
+private extension EnvironmentValues {
+    var controlsScroll: ScrollViewProxy? {
+        get { self[ControlsScrollKey.self] }
+        set { self[ControlsScrollKey.self] = newValue }
+    }
+}
+
+struct ControlsScrollView<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                content.environment(\.controlsScroll, proxy)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.visible, axes: .vertical)
+            .scrollIndicatorsFlash(onAppear: true)
+        }
+    }
+}
+
+private struct RevealOnFocus: ViewModifier {
+    @Environment(\.controlsScroll) private var proxy
+    @FocusState private var focused: Bool
+    @Namespace private var target
+
+    func body(content: Content) -> some View {
+        content.focused($focused).id(target).onChange(of: focused) {
+            if focused { proxy?.scrollTo(target) }
+        }
+    }
+}
+
+extension View {
+    func revealOnFocus() -> some View { modifier(RevealOnFocus()) }
+}
+
 struct MenuView: View {
     @EnvironmentObject private var c: Controller
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -63,10 +107,9 @@ struct MenuView: View {
             // even when the user opens details or several errors coincide.
             ViewThatFits(in: .vertical) {
                 controls.fixedSize(horizontal: false, vertical: true)
-                ScrollView {
+                ControlsScrollView {
                     controls.fixedSize(horizontal: false, vertical: true)
                 }
-                .scrollBounceBehavior(.basedOnSize)
                 .id(c.mode)
             }
             .layoutPriority(-1)
@@ -107,20 +150,37 @@ struct MenuView: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 ValueSlider(title: c.mode == .steady ? "Brightness" : "Brightness limit",
-                            value: $c.brightness, reading: c.brightnessValue, low: "sun.min", high: "sun.max",
+                            value: $c.brightness, reading: c.brightnessControlValue, low: "sun.min", high: "sun.max",
                             spokenReading: c.brightnessAccessibilityValue)
+                if let hint = c.brightnessHint {
+                    Text(hint).font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if (reduceMotionOverride ?? reduceMotion), c.targetNits != nil,
+                          c.mode == .breathe || c.mode == .music || c.mode == .agents {
+                    Text("Reduce Motion keeps the preview still. The logo can still change.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 switch c.mode {
                 case .steady, .battery:
                     EmptyView()
                 case .breathe:
-                    ValueSlider(title: "Speed", value: $c.breatheSpeed,
-                                reading: String(format: "%.1f s per cycle", c.breathePeriod),
-                                low: "tortoise", high: "hare")
+                    ValueSlider(title: "Cycle speed", value: $c.breatheSpeed,
+                                reading: c.cycleDuration, low: "Slow", high: "Fast", textEndpoints: true)
                 case .music:
-                    ValueSlider(title: "Intensity", value: $c.musicIntensity,
-                                reading: c.musicIntensity.formatted(.percent.precision(.fractionLength(0))),
-                                low: "speaker", high: "speaker.wave.3")
-                    Toggle("Strobe on big hits", isOn: $c.strobe).font(.callout)
+                    if c.musicIntroAccepted {
+                        ValueSlider(title: "Intensity", value: $c.musicIntensity,
+                                    reading: c.musicIntensity.formatted(.percent.precision(.fractionLength(0))),
+                                    low: "speaker", high: "speaker.wave.3")
+                        Toggle("Strobe on big hits", isOn: $c.strobe).font(.callout).revealOnFocus()
+                    } else {
+                        Text("Music follows the bass in your Mac’s playback. macOS may ask for System Audio Recording access. Lidlight never uses the microphone, saves audio or sends it anywhere.")
+                            .font(.callout).fixedSize(horizontal: false, vertical: true)
+                        Button("Start Music", action: c.confirmMusic)
+                            .buttonStyle(.borderedProminent)
+                            .disabled(!c.enabled || c.paused || c.lightError != nil)
+                            .accessibilityHint("Allow Music to use system playback while this mode is active.")
+                            .revealOnFocus()
+                    }
                 case .agents:
                     Divider()
                     AgentPanel { openSettings(.agents) }
@@ -155,10 +215,11 @@ private struct EffectPreview: View {
     let glow: Double
     let mode: GlowMode
     let reduceMotion: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     private var detail: String {
-        if reduceMotion, mode == .music, status.previewSymbol == nil { return "Responding to playback" }
-        return status.detail
+        reduceMotion ? (status.stableDetail ?? status.detail) : status.detail
     }
 
     var body: some View {
@@ -171,8 +232,10 @@ private struct EffectPreview: View {
                     Image(systemName: "apple.logo").font(.system(size: 32))
                         .foregroundStyle(Color(white: 0.9))
                 } else {
-                    RadialGradient(colors: [.white.opacity(0.24 * glow), .clear],
-                                   center: .center, startRadius: 2, endRadius: 46)
+                    if !reduceTransparency {
+                        RadialGradient(colors: [.white.opacity(0.24 * glow), .clear],
+                                       center: .center, startRadius: 2, endRadius: 46)
+                    }
                     Image(systemName: "apple.logo").font(.system(size: 32))
                         .foregroundStyle(Color(white: 0.28 + 0.72 * glow))
                         .shadow(color: .white.opacity(0.9 * glow), radius: 9)
@@ -191,7 +254,7 @@ private struct EffectPreview: View {
                         .lineLimit(2).minimumScaleFactor(0.92)
                 }
                 .font(.system(size: 14, weight: .semibold))
-                Text(detail).foregroundStyle(Color(white: 0.8))
+                Text(detail).foregroundStyle(Color(white: contrast == .increased ? 1 : 0.8))
                     .font(.system(size: 12)).monospacedDigit().lineLimit(2)
             }
             Spacer(minLength: 8)
@@ -203,7 +266,9 @@ private struct EffectPreview: View {
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.09)))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(status.title)
-        .accessibilityValue(mode == .music && status.previewSymbol == nil ? "Responding to playback" : detail)
+        .accessibilityValue(status.stableDetail ?? detail)
+        .accessibilityHint("This preview shows the requested lighting. The logo can respond differently.")
+        .help("Preview of the requested effect. macOS can smooth or limit the light.")
     }
 }
 
@@ -214,6 +279,15 @@ private struct ValueSlider: View {
     let low: String
     let high: String
     var spokenReading: String? = nil
+    var textEndpoints = false
+
+    @ViewBuilder private func endpoint(_ value: String) -> some View {
+        if textEndpoints {
+            Text(value).font(.caption).fixedSize()
+        } else {
+            Image(systemName: value).frame(width: 18)
+        }
+    }
 
     var body: some View {
         VStack(spacing: 6) {
@@ -225,10 +299,12 @@ private struct ValueSlider: View {
             .font(.callout)
             .accessibilityHidden(true)
             HStack(spacing: 7) {
-                Image(systemName: low).frame(width: 18).foregroundStyle(.secondary).accessibilityHidden(true)
+                endpoint(low).foregroundStyle(.secondary).accessibilityHidden(true)
                 Slider(value: $value, in: 0...1)
                     .accessibilityLabel(title).accessibilityValue(spokenReading ?? reading)
-                Image(systemName: high).frame(width: 18).foregroundStyle(.secondary).accessibilityHidden(true)
+                    .accessibilityHint(textEndpoints ? "Increase speed for a shorter cycle." : "")
+                    .revealOnFocus()
+                endpoint(high).foregroundStyle(.secondary).accessibilityHidden(true)
             }
         }
     }
@@ -265,6 +341,10 @@ private struct ModeButton: View {
                 let shape = RoundedRectangle(cornerRadius: 10)
                 if selected {
                     shape.fill(selectionColor)
+                    if environment.accessibilityDifferentiateWithoutColor || environment.colorSchemeContrast == .increased {
+                        Capsule().fill(.white).frame(width: 14, height: 2)
+                            .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 2)
+                    }
                 } else {
                     shape.fill(Color.primary.opacity(hover ? 0.09 : 0))
                 }
@@ -334,11 +414,13 @@ private struct Recovery: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             Text(guidance).font(.callout).fixedSize(horizontal: false, vertical: true)
+            if checkAccess {
+                Button("Open System Settings…", action: SystemPane.audio)
+                    .buttonStyle(.borderedProminent).controlSize(.small).revealOnFocus()
+            }
             HStack {
-                if checkAccess {
-                    Button("Open Settings…", action: SystemPane.audio).buttonStyle(.borderedProminent)
-                }
                 Button(quitting ? "Retry Quit" : audio ? "Retry Audio" : "Retry Logo Control", action: retry)
+                    .revealOnFocus()
                 if audio || quitting {
                     Spacer(minLength: 0)
                     Button {
@@ -351,6 +433,7 @@ private struct Recovery: View {
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel(expanded ? "Hide error details" : "Show error details")
+                    .revealOnFocus()
                 }
             }
             .controlSize(.small)

@@ -21,13 +21,15 @@ The tests use simulated hardware, audio sources, agent settings and notification
 
 ## Try Lidlight on another Mac
 
-If you have a [compatible Mac](README.md#compatibility), try the [first install](README.md#build-and-run) without help. Note the first step that was unclear or stopped you. No agent connection or audio permission is needed for these checks.
+If you have a [compatible Mac](README.md#compatibility), quit other logo utilities and notice how the logo responds to room lighting. Try the [first install](README.md#build-and-run) without help. Note the first step that was unclear or stopped you, including any trouble getting Xcode or building the app. No agent connection or audio permission is needed for these three checks.
 
-1. Quit other logo utilities. Open Lidlight and try Steady. Check the physical logo and the menu status. Put the display to sleep and wake it. If the menu shows **No lit logo found**, choose **Retry Logo Detection**. For a control error, use **Retry Logo Control**.
+1. Try Steady and compare the physical logo with the menu status. Put the display to sleep and wake it. Note whether lighting resumes on its own. If the menu shows **No lit logo found**, choose **Retry Logo Detection**. For a control error, use **Retry Logo Control**.
 2. With macOS keyboard navigation enabled, use Tab and Shift-Tab in the menu and all four Settings tabs. If you use VoiceOver, listen for the selected mode, brightness percentage, cap and button labels.
-3. Turn the logo off, choose Quit and press Escape. Confirm the logo stays off and the app stays open. Then quit with **Turn It Back On**. Check that macOS regains brightness control. If a warning appears, [keep the recovery files](docs/GUIDE.md#brightness-and-recovery).
+3. Turn the logo off, choose Quit and press Escape. Confirm the logo stays off and the app stays open. Then quit with **Turn It Back On**. Check whether the logo responds to room lighting as it did before launch. If a warning appears, stop and [keep the recovery files](docs/GUIDE.md#brightness-and-recovery).
 
-If you choose to use Lidlight again, tell us which mode brought you back. [Share a report](https://github.com/nicholasrae/Lidlight-macOS/issues) with the version, Mac model and macOS version. Leave out serial numbers, account names, agent content and private paths.
+**Optional for Codex users.** If you already want to [connect Codex](README.md#see-a-codex-request), use it from your usual workspace with your regular alerts. When a real permission request occurs, what first got your attention? Could you see the lid, interpret the signal and find the right session? If no request occurred, say so.
+
+If you choose to use Lidlight again, tell us which mode brought you back and why. [Share a report](https://github.com/nicholasrae/Lidlight-macOS/issues/new) with the general Mac model, macOS version and Lidlight release or development revision. Mention any help or retries you needed. Leave out serial numbers, account names, agent content and private paths.
 
 ## Pull requests
 

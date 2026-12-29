@@ -63,6 +63,7 @@ final class Controller: ObservableObject {
     private let agents: AgentClient
     private let defaults: UserDefaults
     private let batteryReader: (() -> Double?)?
+    private let idleReader: () -> TimeInterval
     private let simulatedShortcutAvailable: Bool
 
     let shortcut: LogoShortcut
@@ -149,6 +150,9 @@ final class Controller: ObservableObject {
     @Published private(set) var batteryPercent: Double = 1
     @Published private(set) var agentLinks: [AgentProvider: AgentLink] = [:]
     @Published private(set) var agentStates: [AgentProvider: AgentState] = [:]
+    @Published private(set) var hasSeenCodexSignal = false
+    var awaitingCodexSignal: Bool { agentLinks[.codex] == .installed && !hasSeenCodexSignal }
+    @Published private(set) var requestPhase: FlashPattern.Phase = .pattern
     @Published private(set) var leadingAgent: AgentProvider?
     var agentState: AgentState { leadingAgent.flatMap { agentStates[$0] } ?? .unknown }
     @Published private(set) var agentMessage: String?
@@ -160,6 +164,8 @@ final class Controller: ObservableObject {
 
     enum AudioStatus: Equatable { case stopped, starting, running, failed(String) }
     @Published private(set) var audio: AudioStatus = .stopped
+    // Local first-use explanation only. macOS manages recording permission.
+    @Published private(set) var musicIntroAccepted: Bool
     private var audioGeneration = 0
 
     private var displayAsleep = false
@@ -185,12 +191,19 @@ final class Controller: ObservableObject {
     private var time: TimeInterval { ProcessInfo.processInfo.systemUptime - start }
 
     init(light: any LightDriver, music: any MusicDriver, agents: AgentClient, defaults: UserDefaults,
-         batteryReader: (() -> Double?)? = nil, shortcutAvailable: Bool = false) {
+         batteryReader: (() -> Double?)? = nil, shortcutAvailable: Bool = false,
+         idleReader: @escaping () -> TimeInterval = {
+             CGEventType(rawValue: ~0).map {
+                 CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0)
+             } ?? 0
+         }) {
         self.light = light
         self.music = music
         self.agents = agents
         self.defaults = defaults
         self.batteryReader = batteryReader
+        self.idleReader = idleReader
+        musicIntroAccepted = defaults.bool(forKey: "musicIntroAccepted")
         self.simulatedShortcutAvailable = shortcutAvailable
         func slider(_ key: String, _ fallback: Double) -> Double {
             guard let value = (defaults.object(forKey: key) as? NSNumber)?.doubleValue,
@@ -449,7 +462,15 @@ final class Controller: ObservableObject {
         }
     }
 
+    func confirmMusic() {
+        guard !musicIntroAccepted, active, mode == .music else { return }
+        defaults.set(true, forKey: "musicIntroAccepted")
+        musicIntroAccepted = true
+        reconcile()
+    }
+
     private func startAudio() {
+        guard musicIntroAccepted else { return }
         audioGeneration += 1
         let generation = audioGeneration
         audio = .starting
@@ -525,6 +546,9 @@ final class Controller: ObservableObject {
         schedule()
     }
 
+    static let minimumWriteChange = 0.4
+    static let workingSpan = 0.65
+
     private func drive(at now: TimeInterval) {
         guard now >= nextRetry else { return }
         guard mode != .music || audio == .running else {
@@ -533,7 +557,7 @@ final class Controller: ObservableObject {
         }
         let fraction = max(0, min(1, targetFraction(at: now)))
         let nits = range.min + (topNits - range.min) * fraction
-        guard pendingRefresh || abs(nits - light.lastWrittenNits) > 0.4 else { return }
+        guard pendingRefresh || abs(nits - light.lastWrittenNits) > Self.minimumWriteChange else { return }
         do {
             try light.setNits(nits)
             failedWrites = 0
@@ -587,13 +611,12 @@ final class Controller: ObservableObject {
         case .agents:
             switch agentState {
             case .working:
-                return 0.35 + 0.65 * (0.5 - 0.5 * cos(2 * .pi * now / 1.6))
+                return 0.35 + Self.workingSpan * (0.5 - 0.5 * cos(2 * .pi * now / 1.6))
             case .needs:
-                let idle = CGEventType(rawValue: ~0).map {
-                    CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0)
-                } ?? 0
-                return flashPattern.level(at: now, idle: idle, age: Date().timeIntervalSince(agentStateSince),
-                                          delay: flashDelay)
+                let phase = flashPattern.phase(idle: idleReader(), age: Date().timeIntervalSince(agentStateSince),
+                                               delay: flashDelay)
+                if requestPhase != phase { requestPhase = phase }
+                return flashPattern.level(at: now, phase: phase)
             case .waiting, .unknown: return 0.3
             }
         }
@@ -647,6 +670,7 @@ final class Controller: ObservableObject {
         // Keep outstanding requests for other providers until the next poll
         // reconciles the complete set. Pausing here would dismiss their alerts.
         agentLinks = links
+        if links[.codex] != .installed && hasSeenCodexSignal { hasSeenCodexSignal = false }
         nextAgent = 0
         return true
     }
@@ -668,6 +692,7 @@ final class Controller: ObservableObject {
             guard let (state, date) = agents.read(provider), state != .unknown,
                   (-5...900).contains(Date().timeIntervalSince(date)) else { continue }
             states[provider] = state
+            if provider == .codex && !hasSeenCodexSignal { hasSeenCodexSignal = true }
             if state == .needs { requests[provider] = date }
             if let leader, (leader.state.priority, leader.date) >= (state.priority, date) { continue }
             leader = (provider, state, date)
@@ -691,7 +716,8 @@ final class Controller: ObservableObject {
                 throw AgentHooks.HookError("Check \(provider.title) settings. The change couldn’t be verified.")
             }
             agentMessageIsError = false
-            agentMessage = connect ? provider.setupHint : "\(provider.title) disconnected."
+            // Codex review instructions stay in its row until a real signal arrives.
+            agentMessage = connect ? (provider == .codex ? nil : provider.setupHint) : "\(provider.title) disconnected."
             if mode == .agents { reconcile() }
         } catch {
             if refreshConnection(), mode == .agents && active { tick() }

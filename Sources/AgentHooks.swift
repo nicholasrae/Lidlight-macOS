@@ -30,7 +30,7 @@ enum AgentProvider: String, CaseIterable, Identifiable {
     var setupHint: String {
         switch self {
         case .claude: "Start a new Claude Code session."
-        case .codex: "Review Lidlight in Codex Settings → Hooks or type /hooks in the CLI."
+        case .codex: "Review Lidlight in Codex Settings → Hooks or use /hooks in the CLI. Start a new local session."
         case .gemini: "Start a new Antigravity app or agy session."
         case .geminiCLI: "Start a new Gemini CLI session."
         case .grokBot: "Local tools only. Cloud work and approval requests aren’t visible."
@@ -122,6 +122,8 @@ enum AgentHooks {
         Event("Interrupt", .waiting),
         Event("SessionEnd", .waiting)
     ]
+
+    static var codexHookCount: Int { codexEvents.count }
 
     private typealias Groups = [String: [[String: Any]]]
     private static func definitions(_ source: AgentProvider, id: String) -> Groups {

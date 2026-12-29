@@ -31,19 +31,27 @@ The optional GitHub and Ko-fi links in General open in your browser. All lightin
 | Music | Uses playback bass energy to drive the logo. Intensity and optional strobe are adjustable. |
 | Agents | Dims while idle, pulses during work and signals requests for input. The default pattern is a double flash after 15 seconds away from the keyboard. |
 
-Use the switch at the top of the menu to turn the logo on or off. Longer setup and recovery details scroll between the mode selector and the Settings and Quit controls. Reduce Motion replaces rapid preview changes with a static symbol. It leaves the physical logo effect you chose unchanged.
+Use the switch at the top of the menu to turn the logo on or off. Longer setup and recovery details scroll between the mode selector and the Settings and Quit controls. With keyboard navigation enabled, use Tab and Shift-Tab to move between controls. Reduce Motion replaces rapid preview changes with a static symbol. It leaves the physical logo effect you chose unchanged.
 
-Brightness uses a logarithmic scale. Steady shows the requested brightness. The other modes show a brightness limit, which an effect may never reach. Speed shows the number of seconds per cycle. When room readings are unavailable, the saved slider position appears as a percentage. Missing battery readings are labeled as unavailable. The preview and target describe the requested effect. macOS smooths and limits actual brightness. Off stops effects and audio while keeping mode and connection controls available. Display sleep pauses all modes. Screen lock pauses every mode except Agents. Low Power Mode does the same by default. In Lighting you can also pause all effects or keep them running during Low Power Mode.
+**Brightness.** The slider uses a logarithmic scale. Steady shows its requested brightness. Other modes show a limit the effect may never reach. When the limit constrains the slider, the percentage shows its saved position alongside the effective brightness in nits. A maximum at or below the room minimum leaves no range for flashing or fading. A very narrow range can also make changes hard to see. The limit stays saved as room conditions change.
+
+**Preview.** The light on screen represents the requested effect. macOS can smooth or limit actual brightness. In Breathe, moving **Cycle speed** toward Fast shortens the duration shown in seconds. When room readings are missing, only the saved slider percentage is available. Missing battery readings are labeled as unavailable.
+
+**Power.** Off stops effects and audio while keeping mode and connection controls available. Display sleep pauses all modes. Screen lock pauses every mode except Agents. Low Power Mode does the same by default. In Lighting you can also pause all effects or keep them running during Low Power Mode.
 
 Use **Settings → General → Open at Login** to register or unregister this copy. If approval is pending, **Approve in Login Items…** opens System Settings. If another app uses the same shortcut, choose another combination or use the menu switch.
 
 ### Music
 
-Open the app normally before selecting Music. Approve System Audio Recording for **Lidlight** if you want this mode. The app processes playback in memory and keeps filter state and scalar levels. It uses no microphone and saves or sends no audio. Turning the logo off, pausing, leaving Music or quitting cancels capture. An outstanding permission dialog may need to be dismissed. If audio fails, expand **Details** for the diagnostic. **Open Settings…** is available for access-related errors. Check the permission and choose **Retry Audio**. Changing the default output restarts the tap.
+With the logo on, choose **Music**, review the playback explanation and choose **Start Music**. This one-time step also applies when upgrading from 1.4.2 or starting directly in Music. Choose another mode to skip it. Lidlight remembers this choice locally. macOS manages System Audio Recording permission separately and may ask you to allow **Lidlight**.
+
+The app processes playback in memory and keeps filter state and scalar levels. It uses no microphone and saves or sends no audio. Turning the logo off, pausing, leaving Music or quitting cancels capture. An outstanding permission dialog may need to be dismissed. If audio fails, expand **Details** for the diagnostic. For access errors, choose **Open System Settings…**, check the permission and choose **Retry Audio**. Changing the default output restarts the tap.
 
 ### Agents
 
-Choose **Agents** to see each connected source. Use **Manage…** to open **Settings → Agents** and connect, update or disconnect providers. Setup opens automatically if there are no active connections. The preview identifies which agent is driving the logo. A request for input also highlights the matching row. “No recent activity” means Lidlight has no fresh event from that agent. It cannot tell whether Codex has trusted its hooks. A request for input takes priority over work, then idle. The most recent signal breaks a tie. Disconnecting one source leaves the others running. Mode changes and the power switch do not uninstall hooks.
+Choose **Agents** to see each connected source. Use **Manage…** to open **Settings → Agents** and connect, update or disconnect providers. Setup opens automatically if there are no active connections. The preview identifies which agent is driving the logo. A request for input highlights the matching row and takes priority over work, then idle. The most recent signal breaks a tie. Disconnecting one source leaves the others running. Mode changes and the power switch do not uninstall hooks.
+
+**Codex setup.** After connecting, review the hooks in Codex and start a new local session. Choose Agents with the logo on. “Waiting for signal” means Lidlight hasn’t seen a fresh Codex event since launch or reconnection. It cannot determine whether you have trusted the hooks. After a signal arrives, the review hint clears. “No recent signal” means the last status is missing or has expired. “Idle” means the provider reported that work stopped.
 
 | Source | Setup and coverage |
 | --- | --- |
@@ -53,7 +61,7 @@ Choose **Agents** to see each connected source. Use **Manage…** to open **Sett
 | Grok Bot | **Local tools only.** Connect enables a read-only check of two fields in `~/.grokbot/local-exec-daemon.json`. A positive in-flight count pulses the logo. Zero means local tools are idle. The heartbeat expires after eight seconds. This local format may change with updates. It cannot show remote work or requests for approval. See [Grok Bot’s desktop and cloud settings](https://docs.grok.com/grok-bot/settings-and-notifications). |
 | Gemini CLI | A separate optional integration for the [standalone Gemini CLI](https://geminicli.com/docs/hooks/reference/), using `~/.gemini/settings.json`. It tracks agent and tool activity, tool permission prompts, and completion. Antigravity users only need the Gemini row. |
 
-**Input requests.** Choose double flash, single flash, slow pulse or steady light. Animated patterns can start immediately or after 5, 15, 30 or 60 seconds of keyboard and pointer inactivity. Delayed patterns give new requests at least two seconds at full brightness. With a delay, the logo stays bright while you are active.
+**Input requests.** Choose double flash, single flash, slow pulse or steady light. Animated patterns can start immediately or after 5, 15, 30 or 60 seconds of keyboard and pointer inactivity. Delayed patterns give new requests at least two seconds at the chosen peak. With a delay, the logo stays bright while you are active. The menu distinguishes this hold from the repeating pattern. If the brightness range collapses, the menu still identifies the request even when the logo cannot flash.
 
 **Show macOS notifications** starts off. Enabling it can prompt for permission. While Agents is active, a new request can display the provider’s name and a request for input. No prompt text or project details are included. Existing requests stay silent on launch or resume. Resolving a request, changing modes or turning off the logo clears the corresponding alerts.
 

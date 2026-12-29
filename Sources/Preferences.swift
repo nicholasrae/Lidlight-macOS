@@ -39,20 +39,25 @@ enum FlashPattern: String, CaseIterable, Identifiable {
     }
 
     static let delays = [0, 5, 15, 30, 60]
+    static let pulseAmplitude = 0.45
 
-    func hint(delay: Int) -> String {
-        if self == .steady { return "Bright until you respond" }
-        let action = self == .pulse ? "Pulses" : "Flashes"
-        return delay == 0 ? action + " immediately" : "\(action) after \(delay) s away"
+    // Share the decision between the logo and its preview. Only phase changes
+    // need a new label, even if two phases happen to have the same brightness.
+    enum Phase { case waitingForIdle, initialHold, pattern }
+
+    func phase(idle: TimeInterval, age: TimeInterval, delay: Int) -> Phase {
+        guard self != .steady, delay > 0 else { return .pattern }
+        if idle < Double(delay) { return .waitingForIdle }
+        return age < 2 ? .initialHold : .pattern
     }
 
-    func level(at time: TimeInterval, idle: TimeInterval, age: TimeInterval, delay: Int) -> Double {
-        guard self != .steady, delay == 0 || (idle >= Double(delay) && age >= 2) else { return 1 }
-        let phase = time.truncatingRemainder(dividingBy: 2)
+    func level(at time: TimeInterval, phase: Phase) -> Double {
+        guard phase == .pattern else { return 1 }
+        let position = time.truncatingRemainder(dividingBy: 2)
         switch self {
-        case .double: return (phase < 0.25 || (phase > 0.45 && phase < 0.7)) ? 1 : 0
-        case .single: return phase < 0.3 ? 1 : 0
-        case .pulse: return 0.55 + 0.45 * cos(.pi * phase)
+        case .double: return (position < 0.25 || (position > 0.45 && position < 0.7)) ? 1 : 0
+        case .single: return position < 0.3 ? 1 : 0
+        case .pulse: return 0.55 + Self.pulseAmplitude * cos(.pi * position)
         case .steady: return 1
         }
     }

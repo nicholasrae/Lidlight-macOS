@@ -1,70 +1,83 @@
 # Lidlight for macOS
 
-Turn the illuminated logo on your MacBook Pro into a status light. See when a coding agent needs input, follow the beat of your music, or set a steady glow.
+**Give your MacBook logo a purpose.** Step away while Codex works. When it asks permission, the Apple logo can flash in pairs to call you back.
 
-**Free and open source** · [Build](#build-and-run) · [User guide](docs/GUIDE.md) · [Support Nick on Ko-fi](https://ko-fi.com/nickrae)
+**For [MacBook Pro with PROLED XDR](#compatibility).** You’ll need a view of the back of the open lid to see the signal.
 
-<p align="center">
-  <img src="docs/images/agents.png" width="320" alt="The Lidlight menu showing that Codex needs input while Claude Code is working">
-  <img src="docs/images/settings.png" width="440" alt="Lidlight settings for connecting agents, enabling notifications and choosing the logo pattern">
-</p>
+**Free and open source** · [Build with Xcode](#build-and-run) · [User guide](docs/GUIDE.md) · [Optional tips](https://ko-fi.com/nickrae)
 
-[Watch the 30-second demo](https://github.com/nicholasrae/Lidlight-macOS/releases/tag/v1.4.2#demo) · The video and screenshots show simulated activity.
+[Watch the 30-second tour](https://github.com/nicholasrae/Lidlight-macOS/releases/tag/v1.4.3#demo) · Simulated lighting and agent activity using the 1.4.1 interface.
+
+- **[Agents](#see-a-codex-request)** pulses while Codex works and signals when it needs permission.
+- **Music** follows the bass in your Mac’s playback. Strobe is off by default.
+- **Battery** dims the logo as your battery drains. Check the menu for the percentage.
+
+Prefer a steady glow, a gentle fade or darkness? Choose **Steady**, **Breathe** or the on/off switch. No agent connection or audio access required.
 
 ## Compatibility
 
-You need an Apple silicon MacBook Pro with a [PROLED XDR display and an illuminated Apple logo](https://support.apple.com/en-us/149248). The app cannot add lighting to a Mac without that hardware.
+You need an Apple silicon MacBook Pro with a [PROLED XDR display and an illuminated Apple logo](https://support.apple.com/en-us/149248). Lidlight uses **private macOS interfaces** that can break after an update. Physical testing has been limited to one Mac.
 
 > [!IMPORTANT]
-> Lidlight uses private macOS interfaces. An OS update can change or break how the logo responds. Testing on physical hardware has been limited to one Mac. Quit other logo utilities before opening Lidlight, including other apps with the same name. If control fails, leave the recovery files in place and follow the [recovery steps](docs/GUIDE.md#brightness-and-recovery).
+> Quit other logo utilities, including similarly named apps, before opening Lidlight. If control fails, leave the recovery files in place and follow the [recovery steps](docs/GUIDE.md#brightness-and-recovery).
 
 ## Build and run
 
-**Lidlight 1.4.2 is a source release.** You’ll need an Apple silicon Mac and a recent Xcode toolchain with Swift 6 and an SDK with Core Audio taps. The deployment target is macOS 14.4. Only the hardware listed above supports the light.
+[**Lidlight 1.4.3**](https://github.com/nicholasrae/Lidlight-macOS/releases/tag/v1.4.3) is a source release with no prebuilt installer. Use a recent Xcode toolchain with Swift 6 and an SDK with Core Audio taps. The build targets macOS 14.4 or later on Apple silicon.
 
-For a first install, quit other logo utilities. Open Terminal in a folder where you want to keep Lidlight and run this block. It builds the released version and opens it only if the build succeeds.
+In Terminal, choose a folder for the project. These commands build and open the release.
 
 ```sh
-git clone --branch v1.4.2 --depth 1 https://github.com/nicholasrae/Lidlight-macOS.git &&
+git clone --branch v1.4.3 --depth 1 https://github.com/nicholasrae/Lidlight-macOS.git &&
   cd Lidlight-macOS &&
   ./build.sh &&
   open build/Lidlight.app
 ```
 
-Already downloaded the [source ZIP](https://github.com/nicholasrae/Lidlight-macOS/archive/refs/tags/v1.4.2.zip)? Unzip it, open Terminal in the extracted folder and run `./build.sh && open build/Lidlight.app`. To check the code with simulated hardware, run `./test.sh`.
+Already have the [1.4.3 source ZIP](https://github.com/nicholasrae/Lidlight-macOS/archive/refs/tags/v1.4.3.zip)? Unzip it and run `./build.sh && open build/Lidlight.app` in the extracted folder. The script signs your copy locally without a paid developer account.
 
-The build script signs the app locally without a paid developer account. Quit the running app before upgrading. Keep the app in a stable location if you enable Open at Login. Rebuilding may prompt macOS to request audio approval again.
+**First check.** Click the menu bar sun, choose **Steady** and check the lid. **⌃⌘B** toggles the light by default. Change it in [Settings → General](docs/images/general.png). If you see **No lit logo found**, open the lid, wake the display and choose **Retry Logo Detection**.
 
-Click the sun in the menu bar. Choose **Settings…** or press **⌘,** with the menu open. The default global shortcut **⌃⌘B** turns the logo on or off. Change or disable it in [General](docs/images/general.png).
+**Upgrading?** Quit Lidlight before rebuilding. Keep the app in a stable location for Open at Login. The first time you use Music in 1.4.3, choose **Start Music** after reviewing the playback explanation. macOS may ask for audio approval again.
 
-If a compatible Mac shows **No lit logo found**, open the lid and choose **Retry Logo Detection**. [Read about detection and recovery](docs/GUIDE.md#brightness-and-recovery).
+## See a Codex request
 
-## Five lighting modes
+1. Open Lidlight’s menu and choose **Settings… → Agents**. Connecting Codex adds six local hooks and can edit your existing configuration. [Review the files, backups and disconnect steps](docs/GUIDE.md#agents) before connecting.
+2. Choose **Connect** beside Codex. In Codex, [review the hooks](https://learn.chatgpt.com/docs/hooks#review-and-trust-hooks) in **Settings → Hooks** or use `/hooks` in the CLI. Start a fresh local session.
+3. Choose **Agents** in Lidlight with the logo on. Run a local task and check the Codex row. Review any permission request in Codex. Lidlight cannot grant permission.
 
-| Mode | What the logo does |
-| --- | --- |
-| Steady | Holds the brightness you choose within the room’s limits. |
-| Breathe | Fades in and out over a 2–8 second cycle. |
-| Battery | Dims as your battery drains. |
-| Music | Responds to bass in system playback. Strobe is optional and off by default. |
-| Agents | Pulses during work and signals an input request with the pattern you choose. |
+By default, a permission request holds the logo bright. It flashes in pairs once the keyboard and pointer have been idle for 15 seconds and the request is at least two seconds old. Display sleep pauses all effects. A brightness limit at or below the room minimum leaves no range for flashes.
 
-**Agents** works with Claude Code, Codex, Gemini in Antigravity, and the standalone Gemini CLI. Grok Bot reports local tool activity only. The menu prioritizes requests for input over ongoing work. You can enable macOS notifications separately.
+The menu names the agent driving the light. Input requests take priority over work. Claude Code, Gemini in Antigravity and standalone Gemini CLI support different events. Grok Bot shows local tool activity only. [Compare provider support](docs/GUIDE.md#agents).
 
-Open **Settings → Agents** to connect a provider. Connecting can edit that tool’s hook configuration. Review the [files, backups and permissions](docs/GUIDE.md#agents) first. Disconnect integrations before uninstalling.
+<p align="center">
+  <img src="docs/images/agents.png" width="320" alt="Lidlight prioritizes a Codex input request while Claude Code is working">
+  <img src="docs/images/settings.png" width="440" alt="Agents settings for connections, notifications, logo pattern and delay">
+</p>
+
+*Lidlight 1.4.3 with simulated lighting and agent activity.*
 
 ## Privacy and control
 
-- Lidlight runs locally without an account, ads or analytics. It never uploads audio, prompts, code or transcripts.
-- Music uses system audio with your permission. It processes playback in memory and does not use the microphone.
-- Notifications are optional. A notification can name the agent requesting input. The request text stays out of the alert.
-- If you prefer steady lighting, turn off Music strobe and choose **Steady light** for agent requests. Reduce Motion affects the on-screen preview.
-- To return brightness control to macOS, quit Lidlight and resolve any [recovery warning](docs/GUIDE.md#brightness-and-recovery) before removing the app.
+- Lidlight runs locally without an account, ads or analytics. Agent hooks save status without prompts, code, transcripts or tool results.
+- [Music](docs/GUIDE.md#music) needs System Audio Recording permission. It processes playback in memory, uses no microphone and never saves or sends audio.
+- Optional macOS notifications can name the provider. Request text stays private.
+- Reduce Motion affects the on-screen preview only. For a steady light during requests, choose **Settings → Agents → Logo pattern → Steady light**.
+
+## Restore macOS control or uninstall
+
+1. If uninstalling, disconnect each provider in **Settings → Agents**, check its configuration and start fresh sessions. Disable Open at Login in General. Turning off the light alone leaves connections installed.
+2. Choose **Quit Lidlight**. If the logo is off, choose **Turn It Back On** (⌘T) for normal lighting. Return keeps it off. Escape cancels.
+3. If restoration fails, choose **Stay Open**, preserve the recovery files and [follow the recovery guide](docs/GUIDE.md#brightness-and-recovery). Once normal behavior returns, you can [remove the app](docs/GUIDE.md#uninstall). Other apps may share the support folder.
+
+## Can you try it on another Mac?
+
+[Try three quick checks](CONTRIBUTING.md#try-lidlight-on-another-mac). [Tell us](https://github.com/nicholasrae/Lidlight-macOS/issues/new) where you got stuck, whether you saw the light from your usual spot and which mode you chose again, if any. Include the general Mac model, macOS version and Lidlight version. Omit serial numbers, paths, account details and agent content.
 
 ## Contribute or support
 
-[Report a bug](https://github.com/nicholasrae/Lidlight-macOS/issues), read the [contribution guide](CONTRIBUTING.md) or [report a security concern privately](SECURITY.md).
+[Report a bug](https://github.com/nicholasrae/Lidlight-macOS/issues) · [Contribute and run simulated tests](CONTRIBUTING.md#check-a-change) · [Report a security concern privately](SECURITY.md)
 
-Lidlight is free. [Buy Nick a coffee on Ko-fi](https://ko-fi.com/nickrae) if you find it useful. Tips support the creator personally. Every feature is available without a donation. Ko-fi opens in your browser and handles payments.
+[Buy Nick a coffee on Ko-fi](https://ko-fi.com/nickrae) if you find Lidlight useful. Tips support the creator personally. Ko-fi opens in your browser and handles payments. Every feature is free.
 
-Created by [Nick Rae](https://nickrae.net/). Distributed under the [MIT License](LICENSE). This independent project is unaffiliated with Apple or the providers listed above. Use **nicholasrae/Lidlight-macOS** to identify this project when reporting issues.
+Created by [Nick Rae](https://nickrae.net/) · [MIT license](LICENSE). This independent project is unaffiliated with Apple or the providers listed above. Use **nicholasrae/Lidlight-macOS** to identify this project when reporting issues.

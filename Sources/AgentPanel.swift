@@ -18,12 +18,14 @@ struct AgentPanel: View {
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
                     Button("Manage…", action: manage).accessibilityLabel("Manage agents")
+                        .revealOnFocus()
                 }
                 .frame(minHeight: 20)
             }
 
             if !setup && paused {
                 Text(pauseMessage).font(.callout).fixedSize(horizontal: false, vertical: true)
+                if c.awaitingCodexSignal { codexGuidance }
             }
             if let message = c.agentMessage {
                 HStack(alignment: .top, spacing: 6) {
@@ -34,6 +36,7 @@ struct AgentPanel: View {
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Dismiss agent message")
+                        .revealOnFocus()
                 }
             }
 
@@ -46,12 +49,22 @@ struct AgentPanel: View {
                             connection(provider, link)
                         } else if link == .installed && !paused {
                             activity(provider, c.agentStates[provider] ?? .unknown)
+                            if provider == .codex && c.awaitingCodexSignal {
+                                codexGuidance.padding(.leading, 28).padding(.bottom, 4)
+                            }
                         }
                     }
                 }
             }
         }
         .controlSize(.small)
+    }
+
+    private var codexGuidance: some View {
+        Text(AgentProvider.codex.setupHint)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var pauseMessage: String {
@@ -95,7 +108,10 @@ struct AgentPanel: View {
         case .needs: "Needs input"
         case .working: provider == .grokBot ? "Local tools active" : "Working"
         case .waiting: provider == .grokBot ? "Local tools idle" : "Idle"
-        case .unknown: provider == .grokBot ? "Local tools · no signal" : "No recent activity"
+        case .unknown:
+            if provider == .grokBot { "Local tools · no signal" }
+            else if provider == .codex && c.awaitingCodexSignal { "Waiting for signal" }
+            else { "No recent signal" }
         }
     }
 
@@ -109,13 +125,23 @@ struct AgentPanel: View {
             if hasIssues {
                 warning.frame(width: 14).opacity(problem ? 1 : 0).padding(.leading, setup ? 0 : 8)
             }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(provider.title).font(.callout.weight(.medium))
-                Text(instructions(provider, link)).font(.caption)
-                    .foregroundStyle(problem ? .primary : .secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(provider.title).font(.callout.weight(.medium))
+                    Text(instructions(provider, link)).font(.caption)
+                        .foregroundStyle(problem ? .primary : .secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+                if provider == .codex, link == .off || link == .update,
+                   let guide = URL(string: "https://github.com/nicholasrae/Lidlight-macOS/blob/main/docs/GUIDE.md#agents") {
+                    Link("Hooks and backups ↗", destination: guide)
+                        .font(.caption)
+                        .accessibilityLabel("Read about Codex hooks and backups on GitHub")
+                        .help("Open the agent guide in your browser")
+                        .revealOnFocus()
+                }
             }
-            .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             if link == .unreadable || link == .disabled {
                 Button(setup && link == .disabled ? "Recheck" : "Check Again") {
@@ -123,6 +149,7 @@ struct AgentPanel: View {
                     c.settingsOpened()
                 }
                 .accessibilityLabel("Check \(provider.title) settings again")
+                .revealOnFocus()
             }
             if link == .update { change("Update", provider, connect: true) }
             if setup && link != .unreadable {
@@ -130,7 +157,7 @@ struct AgentPanel: View {
                 change(connect ? "Connect" : "Disconnect", provider, connect: connect)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, manage == nil ? 2 : 4)
     }
 
     private func change(_ label: String, _ provider: AgentProvider, connect: Bool) -> some View {
@@ -138,6 +165,8 @@ struct AgentPanel: View {
             c.changeAgent(provider, connect: connect)
         }
         .accessibilityLabel("\(label) \(provider.title)")
+        .accessibilityHint(provider == .codex && connect ? instructions(provider, c.agentLinks[provider] ?? .off) : "")
+        .revealOnFocus()
     }
 
     private func instructions(_ provider: AgentProvider, _ link: AgentLink) -> String {
@@ -148,7 +177,16 @@ struct AgentPanel: View {
         case .off, .installed:
             switch provider {
             case .claude: return "Claude Code sessions"
-            case .codex: return link == .installed ? "Review in Codex → Settings → Hooks" : "Local Codex threads"
+            case .codex:
+                if link == .off {
+                    return "Adds \(AgentHooks.codexHookCount) local hooks. Disconnect in Settings → Agents."
+                }
+                if c.awaitingCodexSignal {
+                    return provider.setupHint + (c.mode == .agents ? "" : " Select Agents in Lidlight.")
+                }
+                if c.mode != .agents { return "Choose Agents to monitor local threads." }
+                if paused { return "Monitoring paused" }
+                return status(provider, c.agentStates[provider] ?? .unknown)
             case .gemini: return "Antigravity app and agy"
             case .geminiCLI: return "Standalone command line"
             case .grokBot: return "Local tools only"

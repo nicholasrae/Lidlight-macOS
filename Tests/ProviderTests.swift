@@ -145,6 +145,10 @@ enum ProviderTests {
         let app = try Fixture(.gemini, root: root)
         let cli = try Fixture(.geminiCLI, root: root)
         for fx in [claude, codex, app, cli] { try fx.connect() }
+        let codexConfig = try JSONSerialization.jsonObject(with: Data(contentsOf: codex.file)) as? Object
+        let eventGroups = codexConfig?["hooks"] as? [String: [Object]]
+        try check(eventGroups?.count == AgentHooks.codexHookCount && AgentHooks.codexHookCount == 6,
+                  "Codex connection must disclose all six installed hook events")
 
         let a = "session-A", b = "session-B"
         try claude.emit("UserPromptSubmit", a, .working)

@@ -9,6 +9,7 @@ private final class Light: LightDriver {
     var canPrepare = true
     var canWrite = true
     var canReadRoom = true
+    var roomMinimum = 10.0
     var failure: String?
     var canSwitch = true
     var canRestore = true
@@ -25,7 +26,7 @@ private final class Light: LightDriver {
     func state() -> LogoLight.State? {
         reads += 1
         guard canReadRoom else { return nil }
-        return .init(appliedNits: 27, minNits: 10, maxNits: 160, lux: 1)
+        return .init(appliedNits: 27, minNits: roomMinimum, maxNits: 160, lux: 1)
     }
     func setOn(_ on: Bool) throws {
         switches += 1
@@ -66,6 +67,7 @@ private final class Rig {
     var links: [AgentProvider: AgentLink] = [:]
     var agentFailure: String?
     var charge: Double? = 0.67
+    var idle: TimeInterval = 0
     var shortcut = true
 
     // Implicit ticks (launch, settings changes, wake) use real elapsed time.
@@ -80,8 +82,9 @@ private final class Rig {
 
     let domain = "LidlightTests." + UUID().uuidString
     let defaults: UserDefaults
-    init() {
+    init(musicIntroAccepted: Bool = true) {
         defaults = UserDefaults(suiteName: domain)!
+        if musicIntroAccepted { defaults.set(true, forKey: "musicIntroAccepted") }
     }
     // Omit the mode on relaunch to exercise the actual persisted startup choice.
     func launch(_ mode: GlowMode? = nil) -> Controller {
@@ -102,7 +105,7 @@ private final class Rig {
             else { self.additional.removeValue(forKey: provider) }
         })
         let c = Controller(light: light, music: audio, agents: agents, defaults: defaults,
-                           batteryReader: { self.charge }, shortcutAvailable: shortcut)
+                           batteryReader: { self.charge }, shortcutAvailable: shortcut, idleReader: { self.idle })
         c.launch(observeSystem: false)
         return c
     }
@@ -291,8 +294,109 @@ struct ControllerTests {
             print("PASS agent activity cleared on terminal failure, diagnostics omit raw errors, retry resumes monitoring")
         }
         verifyMenuStates()
+        verifyRequestFeedback()
+        verifyMusicIntroduction()
         verifySettings()
         if CommandLine.arguments.count == 2 { try render(in: URL(fileURLWithPath: CommandLine.arguments[1])) }
+    }
+
+    private static func verifyMusicIntroduction() {
+        let r = Rig(musicIntroAccepted: false)
+        defer { r.cleanup() }
+        let c = r.launch(.music)
+        precondition(!c.musicIntroAccepted && c.menuStatus.title == "Set up Music")
+        precondition(c.tickInterval == nil && c.targetNits == nil && r.audio.requests.isEmpty)
+        c.retryMusic()
+        c.systemChanged(displayAsleep: true)
+        c.confirmMusic()
+        c.systemChanged(displayAsleep: false)
+        c.toggle()
+        c.confirmMusic()
+        c.toggle()
+        c.mode = .steady
+        c.confirmMusic()
+        c.mode = .music
+        precondition(!c.musicIntroAccepted && r.audio.requests.isEmpty)
+        c.confirmMusic()
+        c.confirmMusic()
+        precondition(c.musicIntroAccepted && c.audio == .starting && r.audio.requests.count == 1)
+        r.audio.requests[0]("Permission denied")
+        precondition(c.audioSummary == "Unavailable" && c.menuStatus.title == "Audio unavailable")
+        c.retryMusic()
+        r.audio.requests[1](nil)
+        precondition(c.audio == .running && c.menuStatus.stableDetail == "Responding to playback")
+        c.maximumNits = 10
+        precondition(c.menuStatus.stableDetail == c.menuStatus.detail && c.menuStatus.detail.contains("minimum"))
+        precondition(c.handBack(keepOff: false))
+        let relaunched = r.launch()
+        precondition(relaunched.musicIntroAccepted && relaunched.audio == .starting && r.audio.requests.count == 3)
+        print("PASS Music first use gates launch, wake, retry and mode changes, persists only after Start Music")
+    }
+
+    private static func verifyRequestFeedback() {
+        let r = Rig()
+        defer { r.cleanup() }
+        r.connected = false
+        let c = r.launch(.agents)
+        c.changeAgent(.codex, connect: true)
+        precondition(!c.hasSeenCodexSignal && c.agentMessage == nil && c.agentLinks[.codex] == .installed)
+        precondition(c.awaitingCodexSignal && c.menuStatus.title == "Waiting for Codex")
+        r.additional[.codex] = (.needs, Date(timeIntervalSinceNow: -901))
+        r.advance(c)
+        precondition(!c.hasSeenCodexSignal)
+        r.additional[.codex] = (.needs, Date(timeIntervalSinceNow: -10))
+        r.advance(c)
+        precondition(c.hasSeenCodexSignal && c.menuStatus.title == "Codex needs input")
+        precondition(!c.awaitingCodexSignal)
+        precondition(c.menuStatus.detail == "Bright until 15 s idle" && c.targetNits == c.topNits)
+        let spokenTitle = c.menuStatus.spokenTitle
+        r.idle = 15
+        r.advance(c)
+        precondition(c.menuStatus.detail == "Double flash" && c.menuStatus.spokenTitle == spokenTitle)
+        for pattern in [FlashPattern.single, .pulse, .double] {
+            c.flashPattern = pattern
+            precondition(c.menuStatus.detail == pattern.title)
+        }
+        c.flashPattern = .steady
+        precondition(c.menuStatus.detail == "Steady until you respond")
+        c.flashPattern = .double
+        for limit in [5, 10] {
+            c.maximumNits = limit
+            precondition(c.menuStatus.detail.contains("minimum") && c.menuStatus.icon == "bell.badge.fill")
+            precondition(c.menuStatus.attention && c.brightnessHint != nil && c.targetNits == 10)
+            precondition(c.brightnessControlValue.contains("%") && c.brightnessControlValue.contains("10 nits"))
+            precondition(c.brightnessAccessibilityValue.contains("saved limit \(limit) nits"))
+            let writes = r.light.attempts
+            for _ in 0..<10 { r.advance(c, by: 0.1) }
+            precondition(r.light.attempts == writes)
+        }
+        r.light.roomMinimum = 9.75
+        r.advance(c, by: 3)
+        precondition(c.menuStatus.detail.contains("little") && c.brightnessHint != nil)
+        r.light.roomMinimum = 9.57
+        r.advance(c, by: 3)
+        precondition(c.menuStatus.detail == "Double flash")
+        c.flashPattern = .pulse
+        precondition(c.menuStatus.detail.contains("little"))
+        c.flashPattern = .double
+        c.maximumNits = 11
+        precondition(c.menuStatus.detail == "Double flash" && c.brightnessHint == nil)
+        r.light.canReadRoom = false
+        r.advance(c, by: 3)
+        precondition(c.menuStatus.attention && c.menuStatus.detail == "Brightness unavailable")
+        c.systemChanged(displayAsleep: true)
+        precondition(c.hasSeenCodexSignal && !c.menuStatus.attention)
+        r.additional[.codex] = (.waiting, Date())
+        c.systemChanged(displayAsleep: false)
+        precondition(c.menuStatus.title == "Agents idle")
+        r.additional[.codex] = (.needs, Date(timeIntervalSinceNow: -901))
+        r.advance(c)
+        precondition(c.hasSeenCodexSignal && c.menuStatus.detail == "No recent signal")
+        c.changeAgent(.codex, connect: false)
+        precondition(!c.hasSeenCodexSignal && c.agentLinks[.codex] == .off)
+        c.changeAgent(.codex, connect: true)
+        precondition(!c.hasSeenCodexSignal)
+        print("PASS Codex first event, timing and pattern, flat and narrow ranges, missing readings, expiry and reconnect")
     }
 
     private static func verifyLogoDetection() {
@@ -505,14 +609,19 @@ struct ControllerTests {
         }
         // Use synthetic idle time and request age. The real keyboard and
         // active session are not involved in checking the flash patterns.
-        precondition(FlashPattern.double.level(at: 0.4, idle: 14, age: 10, delay: 15) == 1)
-        precondition(FlashPattern.double.level(at: 0.4, idle: 15, age: 1, delay: 15) == 1)
-        precondition(FlashPattern.double.level(at: 0.4, idle: 15, age: 2, delay: 15) == 0)
-        precondition(FlashPattern.double.level(at: 0.5, idle: 30, age: 10, delay: 15) == 1)
-        precondition(FlashPattern.single.level(at: 0.5, idle: 0, age: 0, delay: 0) == 0)
-        let trough = FlashPattern.pulse.level(at: 1, idle: 60, age: 10, delay: 60)
+        let pattern = FlashPattern.double
+        let waiting = pattern.phase(idle: 14, age: 10, delay: 15)
+        let initial = pattern.phase(idle: 15, age: 1, delay: 15)
+        let active = pattern.phase(idle: 15, age: 2, delay: 15)
+        precondition(waiting == .waitingForIdle && pattern.level(at: 0.4, phase: waiting) == 1)
+        precondition(initial == .initialHold && pattern.level(at: 0.4, phase: initial) == 1)
+        precondition(active == .pattern && pattern.level(at: 0.4, phase: active) == 0)
+        precondition(pattern.level(at: 0.5, phase: active) == 1)
+        let immediate = FlashPattern.single.phase(idle: 0, age: 0, delay: 0)
+        precondition(FlashPattern.single.level(at: 0.5, phase: immediate) == 0)
+        let trough = FlashPattern.pulse.level(at: 1, phase: FlashPattern.pulse.phase(idle: 60, age: 10, delay: 60))
         precondition(trough > 0 && trough < 1)
-        precondition(FlashPattern.steady.level(at: 1, idle: 60, age: 10, delay: 0) == 1)
+        precondition(FlashPattern.steady.level(at: 1, phase: .pattern) == 1)
         print("PASS immediate and delayed alerts, request grace period, single and double flash, pulse and steady")
     }
 
@@ -607,8 +716,10 @@ struct ControllerTests {
         print("PASS logo-off prompt offers Return, Command-T and Escape")
         var referenceModes: [CGRect]?
         var referenceBrightness: CGRect?
-        func prepare(_ view: NSView, dark: Bool) -> NSWindow {
-            view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        func prepare(_ view: NSView, dark: Bool, highContrast: Bool = false) -> NSWindow {
+            view.appearance = NSAppearance(named: highContrast
+                ? (dark ? .accessibilityHighContrastDarkAqua : .accessibilityHighContrastAqua)
+                : (dark ? .darkAqua : .aqua))
             view.setFrameSize(view.fittingSize)
             let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: true)
             window.appearance = view.appearance
@@ -643,7 +754,8 @@ struct ControllerTests {
             }
         }
         func capture(_ name: String, _ c: Controller, limit: CGFloat = 600,
-                     reduced: Bool = false, checkControls: Bool = false, accent: Color? = nil) throws {
+                     reduced: Bool = false, checkControls: Bool = false, accent: Color? = nil,
+                     highContrast: Bool = false) throws {
             for dark in [false, true] {
                 let file = name + (dark ? "-dark.png" : "-light.png")
                 let view = NSHostingView(rootView: MenuView(heightLimit: limit, reduceMotionOverride: reduced)
@@ -652,7 +764,7 @@ struct ControllerTests {
                     .environment(\.controlActiveState, .key)
                     .background(dark ? Color(white: 0.13) : Color(white: 0.94))
                     .environment(\.colorScheme, dark ? .dark : .light))
-                let window = prepare(view, dark: dark)
+                let window = prepare(view, dark: dark, highContrast: highContrast)
                 defer { window.contentView = nil }
                 let size = view.bounds.size
                 precondition(size.width == 320 && size.height > 0 && size.height <= limit + 0.5, "\(file) exceeds limit: \(size)")
@@ -711,6 +823,16 @@ struct ControllerTests {
             try capture(mode.rawValue, c, checkControls: true)
         }
         try capture("accent", c, checkControls: true, accent: .yellow)
+        try capture("contrast", c, checkControls: true, accent: .yellow, highContrast: true)
+        r.additional[.codex] = (.needs, Date(timeIntervalSinceNow: -30))
+        r.idle = 20
+        r.advance(c)
+        precondition(c.menuStatus.detail == "Double flash")
+        c.tick(at: 0.1) // Capture the bright part of a pair regardless of render duration.
+        try capture("double", c, checkControls: true)
+        c.maximumNits = 5
+        try capture("minimum", c, reduced: true)
+        c.maximumNits = nil
         r.event = (.waiting, Date())
         r.additional[.codex] = (.waiting, Date())
         r.advance(c)
@@ -751,7 +873,20 @@ struct ControllerTests {
         let empty = Rig()
         defer { empty.cleanup() }
         empty.connected = false
-        try capture("empty", empty.launch(.agents))
+        let first = empty.launch(.agents)
+        try capture("empty", first)
+        try captureSettings(.agents, first, name: "connections")
+        first.changeAgent(.codex, connect: true)
+        try capture("codex-review", first)
+        try captureSettings(.agents, first, name: "codex-review")
+        first.toggle()
+        try capture("codex-off", first)
+
+        let intro = Rig(musicIntroAccepted: false)
+        defer { intro.cleanup() }
+        let music = intro.launch(.music)
+        try capture("music-intro", music, checkControls: true)
+        precondition(intro.audio.requests.isEmpty)
 
         let mixed = Rig()
         defer { mixed.cleanup() }
