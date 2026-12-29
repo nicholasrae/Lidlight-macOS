@@ -623,6 +623,7 @@ struct ControllerTests {
                     .background(Color(nsColor: .windowBackgroundColor))
                     .environment(\.colorScheme, dark ? .dark : .light))
                 let window = prepare(view, dark: dark)
+                defer { window.contentView = nil }
                 let size = view.bounds.size
                 precondition(size.width == 560 && (460...600).contains(size.height), "\(file): \(size)")
                 let frames = keyFrames(in: view, window: window)
@@ -641,6 +642,7 @@ struct ControllerTests {
                     .background(dark ? Color(white: 0.13) : Color(white: 0.94))
                     .environment(\.colorScheme, dark ? .dark : .light))
                 let window = prepare(view, dark: dark)
+                defer { window.contentView = nil }
                 let size = view.bounds.size
                 precondition(size.width == 320 && size.height > 0 && size.height <= limit + 0.5, "\(file) exceeds limit: \(size)")
                 let keys = keyFrames(in: view, window: window)
@@ -684,6 +686,10 @@ struct ControllerTests {
         defer { r.cleanup() }
         r.event = (.working, Date())
         r.additional = [.codex: (.needs, Date()), .gemini: (.waiting, Date()), .grokBot: (.waiting, Date())]
+        // A loaded display server can take minutes to render these windows.
+        // Drive simulated events past the last real sample, regardless of render time.
+        let renderStart = ProcessInfo.processInfo.systemUptime
+        var nextTick: TimeInterval { ProcessInfo.processInfo.systemUptime - renderStart + 1 }
         let c = r.launch()
         for tab in SettingsTab.allCases { try captureSettings(tab, c) }
         c.maximumNits = 5
@@ -700,12 +706,12 @@ struct ControllerTests {
         try capture("accent", c, checkControls: true, accent: .yellow)
         r.event = (.waiting, Date())
         r.additional[.codex] = (.waiting, Date())
-        // Rendering earlier states may already have advanced the real clock.
-        c.tick(at: 120)
+        let idleTick = nextTick
+        c.tick(at: idleTick)
         precondition(c.agentStates[.codex] == .waiting)
         try capture("idle", c)
         r.additional[.codex] = (.needs, Date(timeIntervalSinceNow: -901))
-        c.tick(at: 121)
+        c.tick(at: idleTick + 1)
         precondition(c.agentLinks[.codex] == .installed && c.agentStates[.codex] == nil)
         try capture("expired", c)
         c.toggle()
@@ -754,8 +760,9 @@ struct ControllerTests {
         try captureSettings(.agents, agents, name: "agent-error")
         mixed.light.failure = "The logo mapping could not be verified. Check that the original table is present and try restoring it again."
         agents.brightness = 0.7
-        agents.tick(at: 120)
-        agents.tick(at: 121)
+        let failedWrite = nextTick
+        agents.tick(at: failedWrite)
+        agents.tick(at: failedWrite + 1)
         precondition(agents.lightError != nil && agents.agentMessageIsError && !agents.hotKeyAvailable)
         try capture("stacked", agents)
         try capture("limited", agents, limit: 480)
