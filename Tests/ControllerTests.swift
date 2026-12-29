@@ -67,6 +67,17 @@ private final class Rig {
     var agentFailure: String?
     var charge: Double? = 0.67
     var shortcut = true
+
+    // Implicit ticks (launch, settings changes, wake) use real elapsed time.
+    // A simulated poll must advance beyond both those ticks and the prior poll,
+    // even when the display server takes several seconds to render a frame.
+    private let start = ProcessInfo.processInfo.systemUptime
+    private var instant: TimeInterval = 0
+    func advance(_ controller: Controller, by seconds: TimeInterval = 1) {
+        instant = max(instant, ProcessInfo.processInfo.systemUptime - start) + seconds
+        controller.tick(at: instant)
+    }
+
     let domain = "LidlightTests." + UUID().uuidString
     let defaults: UserDefaults
     init() {
@@ -128,21 +139,21 @@ struct ControllerTests {
             r.light.canWrite = false
             let c = r.launch()
             precondition(c.targetNits == nil && c.lightError != nil && r.light.attempts == 1)
-            c.tick(at: 1)
-            c.tick(at: 2)
-            c.tick(at: 3)
+            r.advance(c)
+            r.advance(c)
+            r.advance(c)
             precondition(c.tickInterval == nil && r.light.attempts == 3)
             r.light.canWrite = true
             c.retryLight()
             precondition(c.lightError == nil && c.targetNits == 40 && r.light.attempts == 4)
             var changes = 0
             let sub = c.objectWillChange.sink { changes += 1 }
-            for i in 1...400 { c.tick(at: Double(i) / 20) }
+            for _ in 1...400 { r.advance(c, by: 0.05) }
             precondition(changes == 0 && c.tickInterval == 2 && r.light.attempts == 4)
             c.toggle()
             changes = 0
             let reads = r.light.reads
-            for i in 1...400 { c.tick(at: Double(i) / 20) }
+            for _ in 1...400 { r.advance(c, by: 0.05) }
             precondition(changes == 0 && c.tickInterval == nil && r.light.reads == reads)
             sub.cancel()
             c.systemChanged(lowPower: true)
@@ -213,10 +224,10 @@ struct ControllerTests {
             precondition(c.agentLinks[.claude] == .update && c.agentState == .unknown)
             c.changeAgent(.claude, connect: true)
             r.event = (.needs, Date(timeIntervalSinceNow: -901))
-            c.tick(at: 1)
+            r.advance(c)
             precondition(c.agentState == .unknown)
             r.event = (.working, Date())
-            c.tick(at: 2)
+            r.advance(c)
             precondition(c.agentState == .working && c.tickInterval == 0.1)
             c.systemChanged(screenLocked: true, lowPower: true)
             precondition(!c.paused)
@@ -228,7 +239,7 @@ struct ControllerTests {
             let reads = r.reads
             r.event = (.needs, Date())
             c.toggle()
-            c.tick(at: 3)
+            r.advance(c)
             precondition(c.agentLinks[.claude] == .off && r.reads == reads && c.agentState == .unknown)
             c.changeAgent(.claude, connect: true)
             precondition(c.agentLinks[.claude] == .installed && c.agentState == .unknown)
@@ -249,14 +260,14 @@ struct ControllerTests {
             c.changeAgent(.codex, connect: false)
             precondition(c.leadingAgent == .gemini && c.agentState == .needs)
             r.additional[.gemini] = (.waiting, now)
-            c.tick(at: 1)
+            r.advance(c)
             precondition(c.leadingAgent == .claude && c.agentState == .working)
             r.additional[.grokBot] = (.working, Date())
             r.event = (.waiting, now)
-            c.tick(at: 2)
+            r.advance(c)
             precondition(c.leadingAgent == .grokBot && c.agentState == .working)
             r.additional[.grokBot] = (.working, now.addingTimeInterval(-1000))
-            c.tick(at: 3)
+            r.advance(c)
             precondition(c.agentState == .waiting && c.agentStates[.grokBot] == nil)
             c.toggle()
             c.changeAgent(.gemini, connect: false)
@@ -270,8 +281,8 @@ struct ControllerTests {
             let c = r.launch(.agents)
             r.light.failure = "Test /example/private/path and secret"
             c.brightness = 0.7
-            c.tick(at: 60)
-            c.tick(at: 61)
+            r.advance(c)
+            r.advance(c)
             precondition(c.agentStates.isEmpty && c.leadingAgent == nil && c.tickInterval == nil)
             precondition(!c.diagnostics.contains("secret") && !c.diagnostics.contains("/example/private/"))
             r.light.failure = nil
@@ -428,7 +439,7 @@ struct ControllerTests {
             for mode in GlowMode.allCases {
                 c.mode = mode
                 if mode == .music { r.audio.requests.last?(nil) }
-                c.tick(at: 60)
+                r.advance(c)
                 precondition(c.topNits == 20 && (10...20).contains(c.targetNits ?? -1), mode.title)
             }
             c.mode = .steady
@@ -517,15 +528,15 @@ struct ControllerTests {
         precondition(c.hasRoomReading && !c.hasBatteryReading)
         precondition(!(c.menuStatus.title + c.menuStatus.detail).contains("100%"))
         r.charge = 0.5
-        c.tick(at: 3)
+        r.advance(c, by: 3)
         precondition(c.hasBatteryReading && c.batteryPercent == 0.5 && c.targetNits == 25)
         r.charge = .nan
         r.light.canReadRoom = false
-        c.tick(at: 6)
+        r.advance(c, by: 3)
         precondition(!c.hasBatteryReading && !c.hasRoomReading)
         r.charge = 0.5
         r.light.canReadRoom = true
-        c.tick(at: 9)
+        r.advance(c, by: 3)
         precondition(c.hasBatteryReading && c.hasRoomReading)
         c.systemChanged(lowPower: true)
         precondition(c.menuStatus.previewSymbol == "pause.circle" && c.targetNits == nil && c.glow == 0)
@@ -555,7 +566,7 @@ struct ControllerTests {
         c.mode = .agents
         precondition(c.menuStatus.attention && c.menuStatus.title.contains("Codex"))
         r.additional[.codex] = (.needs, Date(timeIntervalSinceNow: -901))
-        c.tick(at: 120)
+        r.advance(c)
         precondition(c.agentLinks[.codex] == .installed && c.agentStates[.codex] == nil && !c.menuStatus.attention)
         r.agentFailure = "Cannot read settings. Check file access."
         c.changeAgent(.gemini, connect: true)
@@ -686,10 +697,6 @@ struct ControllerTests {
         defer { r.cleanup() }
         r.event = (.working, Date())
         r.additional = [.codex: (.needs, Date()), .gemini: (.waiting, Date()), .grokBot: (.waiting, Date())]
-        // A loaded display server can take minutes to render these windows.
-        // Drive simulated events past the last real sample, regardless of render time.
-        let renderStart = ProcessInfo.processInfo.systemUptime
-        var nextTick: TimeInterval { ProcessInfo.processInfo.systemUptime - renderStart + 1 }
         let c = r.launch()
         for tab in SettingsTab.allCases { try captureSettings(tab, c) }
         c.maximumNits = 5
@@ -706,12 +713,11 @@ struct ControllerTests {
         try capture("accent", c, checkControls: true, accent: .yellow)
         r.event = (.waiting, Date())
         r.additional[.codex] = (.waiting, Date())
-        let idleTick = nextTick
-        c.tick(at: idleTick)
+        r.advance(c)
         precondition(c.agentStates[.codex] == .waiting)
         try capture("idle", c)
         r.additional[.codex] = (.needs, Date(timeIntervalSinceNow: -901))
-        c.tick(at: idleTick + 1)
+        r.advance(c)
         precondition(c.agentLinks[.codex] == .installed && c.agentStates[.codex] == nil)
         try capture("expired", c)
         c.toggle()
@@ -760,9 +766,8 @@ struct ControllerTests {
         try captureSettings(.agents, agents, name: "agent-error")
         mixed.light.failure = "The logo mapping could not be verified. Check that the original table is present and try restoring it again."
         agents.brightness = 0.7
-        let failedWrite = nextTick
-        agents.tick(at: failedWrite)
-        agents.tick(at: failedWrite + 1)
+        mixed.advance(agents)
+        mixed.advance(agents)
         precondition(agents.lightError != nil && agents.agentMessageIsError && !agents.hotKeyAvailable)
         try capture("stacked", agents)
         try capture("limited", agents, limit: 480)
