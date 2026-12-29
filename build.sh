@@ -15,6 +15,8 @@ swiftc -O -parse-as-library -swift-version 6 -strict-concurrency=complete -warni
   -o "$APP/Contents/MacOS/Lidlight" \
   Sources/*.swift
 
+cp Resources/Lidlight.icns "$APP/Contents/Resources/"
+
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -24,9 +26,10 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleName</key><string>Lidlight</string>
   <key>CFBundleDisplayName</key><string>Lidlight</string>
   <key>CFBundleExecutable</key><string>Lidlight</string>
+  <key>CFBundleIconFile</key><string>Lidlight.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.4.3</string>
-  <key>CFBundleVersion</key><string>8</string>
+  <key>CFBundleShortVersionString</key><string>1.4.4</string>
+  <key>CFBundleVersion</key><string>9</string>
   <key>LSMinimumSystemVersion</key><string>14.4</string>
   <key>LSUIElement</key><true/>
   <key>NSAudioCaptureUsageDescription</key>

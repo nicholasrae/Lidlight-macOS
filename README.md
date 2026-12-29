@@ -1,12 +1,14 @@
 # Lidlight for macOS
 
+<img src="docs/images/icon.png" width="100" align="right" alt="Lidlight app icon with a glowing sun on a silver laptop lid">
+
 **Give your MacBook logo a purpose.** Step away while Codex works. When it asks permission, the Apple logo can flash in pairs to call you back.
 
 **For [MacBook Pro with PROLED XDR](#compatibility).** You’ll need a view of the back of the open lid to see the signal.
 
 **Free and open source** · [Build with Xcode](#build-and-run) · [User guide](docs/GUIDE.md) · [Optional tips](https://ko-fi.com/nickrae)
 
-[Watch the 30-second tour](https://github.com/nicholasrae/Lidlight-macOS/releases/tag/v1.4.3#demo) · Simulated lighting and agent activity using the 1.4.1 interface.
+[Watch the 30-second tour](https://github.com/nicholasrae/Lidlight-macOS/releases/tag/v1.4.4#demo) · Simulated lighting and agent activity using the 1.4.1 interface.
 
 - **[Agents](#see-a-codex-request)** pulses while Codex works and signals when it needs permission.
 - **Music** follows the bass in your Mac’s playback. Strobe is off by default.
@@ -23,22 +25,22 @@ You need an Apple silicon MacBook Pro with a [PROLED XDR display and an illumina
 
 ## Build and run
 
-[**Lidlight 1.4.3**](https://github.com/nicholasrae/Lidlight-macOS/releases/tag/v1.4.3) is a source release with no prebuilt installer. Use a recent Xcode toolchain with Swift 6 and an SDK with Core Audio taps. The build targets macOS 14.4 or later on Apple silicon.
+[**Lidlight 1.4.4**](https://github.com/nicholasrae/Lidlight-macOS/releases/tag/v1.4.4) is a source release with no prebuilt installer. Use a recent Xcode toolchain with Swift 6 and an SDK with Core Audio taps. The build targets macOS 14.4 or later on Apple silicon.
 
 In Terminal, choose a folder for the project. These commands build and open the release.
 
 ```sh
-git clone --branch v1.4.3 --depth 1 https://github.com/nicholasrae/Lidlight-macOS.git &&
+git clone --branch v1.4.4 --depth 1 https://github.com/nicholasrae/Lidlight-macOS.git &&
   cd Lidlight-macOS &&
   ./build.sh &&
   open build/Lidlight.app
 ```
 
-Already have the [1.4.3 source ZIP](https://github.com/nicholasrae/Lidlight-macOS/archive/refs/tags/v1.4.3.zip)? Unzip it and run `./build.sh && open build/Lidlight.app` in the extracted folder. The script signs your copy locally without a paid developer account.
+Already have the [1.4.4 source ZIP](https://github.com/nicholasrae/Lidlight-macOS/archive/refs/tags/v1.4.4.zip)? Unzip it and run `./build.sh && open build/Lidlight.app` in the extracted folder. The script signs your copy locally without a paid developer account.
 
 **First check.** Click the menu bar sun, choose **Steady** and check the lid. **⌃⌘B** toggles the light by default. Change it in [Settings → General](docs/images/general.png). If you see **No lit logo found**, open the lid, wake the display and choose **Retry Logo Detection**.
 
-**Upgrading?** Quit Lidlight before rebuilding. Keep the app in a stable location for Open at Login. The first time you use Music in 1.4.3, choose **Start Music** after reviewing the playback explanation. macOS may ask for audio approval again.
+**Upgrading?** Quit Lidlight before rebuilding. Keep the app in a stable location for Open at Login. If Music shows a playback explanation, review it and choose **Start Music**. macOS may ask for audio approval again.
 
 ## See a Codex request
 
